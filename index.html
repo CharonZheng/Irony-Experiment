@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Irony Comprehension Task · Response Time Pilot</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "Helvetica Neue", Arial, "Segoe UI", sans-serif;
+    background: #f5f6f8; color: #222;
+    display: flex; justify-content: center; align-items: flex-start;
+    min-height: 100vh; padding: 40px 20px;
+  }
+  #app {
+    width: 100%; max-width: 860px; background: #fff;
+    border-radius: 12px; padding: 48px 56px; min-height: 520px;
+    box-shadow: 0 2px 12px rgba(0,0,0,.08);
+  }
+  .title { text-align: center; font-size: 26px; font-weight: 600; margin-bottom: 28px; }
+  .instr { font-size: 17px; line-height: 2; }
+  .instr b.key { display:inline-block; padding:1px 9px; border:1.5px solid #555; border-radius:5px;
+    font-family: Menlo, Consolas, monospace; background:#eef1f5; margin:0 2px;}
+  .box { background:#f8f9fb; border:1px solid #e3e6ea; border-radius:10px; padding:20px 26px; margin:18px 0; }
+  .context-en { font-size: 24px; line-height: 1.6; font-family: Georgia, "Times New Roman", serif; }
+  .target-en { font-size: 30px; line-height: 1.55; font-family: Georgia, "Times New Roman", serif; font-weight: 600; margin: 10px 0; }
+  .ctx-echo { font-size: 17px; color: #888; line-height: 1.5; margin-bottom: 18px;
+    font-family: Georgia, "Times New Roman", serif; }
+  .hint { color:#777; font-size:15px; margin-top:26px; text-align:center; }
+  .center { text-align: center; }
+  .fixation { font-size: 52px; text-align:center; margin-top: 160px; color:#444; }
+  input[type=text] {
+    font-size: 17px; padding: 9px 12px; width: 240px;
+    border: 1.5px solid #bbb; border-radius: 6px; margin-right: 10px;
+  }
+  button {
+    font-size: 16px; padding: 9px 22px; border: none; border-radius: 6px;
+    background: #2f6fed; color: #fff; cursor: pointer; margin: 4px 6px 4px 0;
+  }
+  button.grey { background:#666; }
+  table.summary { border-collapse: collapse; width: 100%; font-size: 13.5px; margin-top: 14px; }
+  table.summary th, table.summary td { border: 1px solid #d8dce2; padding: 5px 7px; text-align: center; }
+  table.summary th { background: #eef1f6; }
+  .feedback { font-size: 19px; line-height: 1.9; }
+  .ok { color: #178a3d; font-weight: 600; }
+  .err { color: #c0392b; font-weight: 600; }
+  .small { font-size: 13px; color: #888; }
+  .tag { display:inline-block; padding:1px 8px; border-radius: 4px; font-size:12px; color:#fff; margin-left:6px;}
+  .tag.PI {background:#c0392b;} .tag.NI {background:#2e7d32;} .tag.PL {background:#2f6fed;} .tag.NL {background:#8e44ad;}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+/* =========================================================
+ * Irony Comprehension Task · Response Time Pilot (English version)
+ * Design follows the pilot-test logic of Ellis et al. (2021) (DMDX):
+ *   - A context and a target utterance are presented one at a time
+ *   - Participants judge whether the speaker's intended meaning is
+ *     positive (P) or negative (N)
+ *   - Response times are recorded item by item to set per-item time
+ *     limits for the main experiment
+ *
+ * Deviations from the original (more fine-grained):
+ *   - The scenario is presented first; participants press SPACE when
+ *     done, giving a separate "scenario reading time"
+ *   - After the target utterance appears, P/N gives "utterance reading
+ *     + decision time"; the sum of both is the total item time
+ *   - The pilot's per-item ceiling is set to a generous 45 s (it must
+ *     be wide, otherwise true completion times cannot be measured)
+ *
+ * English counterpart of 反应时间预实验程序.html. Uses a separate
+ * localStorage key and a pilotEN_ CSV filename prefix so data from the
+ * two versions never mix.
+ * ========================================================= */
+
+/* ================= Adjustable parameters ================= */
+const CONFIG = {
+  maxTrialMs: 45000,     // per-item ceiling after the utterance appears (keep generous in the pilot)
+  fixationMs: 500,       // fixation duration before each item
+  itiMs: 600,            // blank inter-trial interval
+  randomOrder: false,    // true = randomize main-item order; false = fixed order
+  storageKey: 'irony_rt_pilot_data_en_v1'
+};
+
+/* ================= Practice items (2, not part of the main set) ================= */
+const PRACTICE = [
+  {
+    id: 'PR01', type: 'Practice',
+    context: "Emma spent the whole weekend helping her brother move into his new apartment. Her brother said:",
+    target: '"Thank you so much for your help!"',
+    expected: 'P',
+    explain: 'Emma\'s brother is sincerely thanking her for helping him move. The comment expresses something <b>positive</b>, so the correct key is <b>P</b>.'
+  },
+  {
+    id: 'PR02', type: 'Practice',
+    context: "Kevin promised to arrive at 6 o'clock, but he showed up at 9 without calling. His friend said:",
+    target: '"Wow, you are really punctual!"',
+    expected: 'N',
+    explain: 'Kevin showed up three hours late, so calling him "punctual" is meant ironically. The speaker actually means something <b>negative</b>, so the correct key is <b>N</b>.'
+  }
+];
+
+/* ================= Main items (20, contexts from Ellis et al., 2021 appendix) ================= */
+const ITEMS = [
+ {id:'PL-01', type:'PL', context:"Paul helped Jane carry some heavy boxes into her house. Jane said:", target:'"Thank you, you are very helpful."', expected:'P'},
+ {id:'NL-02', type:'NL', context:"A waiter accidentally spilled a glass of water on a customer's dress. The customer said:", target:'"You are so careless!"', expected:'N'},
+ {id:'NI-03', type:'NI', context:"John ran a red light and hit the car in front of him. His passenger said:", target:'"You are a great driver!"', expected:'N'},
+ {id:'NL-04', type:'NL', context:"The movie was extremely boring, and the audience left early. One viewer said:", target:'"That movie was a complete waste of time."', expected:'N'},
+ {id:'NI-05', type:'NI', context:"Tom failed his final exam after not studying at all. His father said:", target:'"You must be very proud of yourself."', expected:'N'},
+ {id:'PL-06', type:'PL', context:"The chef cooked a fantastic meal for the guests. A guest tasted it and said:", target:'"This is delicious!"', expected:'P'},
+ {id:'PI-07', type:'PI', context:"Mary ate all the food and licked her plate clean at a new restaurant. The chef asked how it was, and Mary said:", target:'"I hated it."', expected:'P'},
+ {id:'NI-08', type:'NI', context:"It started pouring rain right when Peter and his friend were going on a picnic. Peter looked out the window and said:", target:'"What lovely weather for a picnic!"', expected:'N'},
+ {id:'NL-09', type:'NL', context:"The bus was an hour late arriving at the station. A waiting passenger said to the driver:", target:'"The bus is very late today."', expected:'N'},
+ {id:'PI-10', type:'PI', context:"Martin listened to Susan's lecture and noticed that the entire audience was engaged and applauding warmly. Martin said to Susan:", target:'"You really know how to bore an audience."', expected:'P'},
+ {id:'PL-11', type:'PL', context:"Lisa wore a very nice new dress to work. Her coworker saw her and said:", target:'"You look wonderful today."', expected:'P'},
+ {id:'PI-12', type:'PI', context:"Dave drove his sports car extremely fast around the track, giving Sam a thrilling ride. Sam stepped out and said:", target:'"This car is a bit on the slow side, isn\'t it?"', expected:'P'},
+ {id:'NL-13', type:'NL', context:"A child was shouting and running around in a quiet library. The librarian said:", target:'"You are being too noisy."', expected:'N'},
+ {id:'NI-14', type:'NI', context:"Lucy's roommate left dirty dishes and food trash all over the kitchen counter. Lucy saw it and said:", target:'"How neat and clean!"', expected:'N'},
+ {id:'PL-15', type:'PL', context:"Bob completed the project right on time as requested. His manager said:", target:'"Good job on meeting the deadline."', expected:'P'},
+ {id:'PI-16', type:'PI', context:"Frank treated Mark to a luxury high tea and presented him with a box of expensive handmade chocolates. Mark took them and said:", target:'"You are so stingy!"', expected:'P'},
+ {id:'PI-17', type:'PI', context:"Rachel spent hours scrubbing and organizing her apartment until it was spotless. Her roommate walked in and said:", target:'"This room is such a mess!"', expected:'P'},
+ {id:'PL-18', type:'PL', context:"A student raised a great question that stimulated a deep class discussion. The professor said:", target:'"That is a very insightful point."', expected:'P'},
+ {id:'NI-19', type:'NI', context:"The speaker talked in a monotone for two hours past the time limit. An audience member walked out and said:", target:'"That was the most interesting talk I have ever heard."', expected:'N'},
+ {id:'NL-20', type:'NL', context:"The apples bought from the market were brown and soft inside. The customer took them back and said:", target:'"This fruit is rotten."', expected:'N'}
+];
+
+/* Item types: PL = positive literal, NL = negative literal,
+   NI = negative irony (ironic criticism), PI = positive irony (ironic praise) */
+
+/* ================= Global state ================= */
+const app = document.getElementById('app');
+let pid = '';
+let results = [];        // trial-by-trial data for this session
+let queue = [];          // sequence to run (practice + main)
+let qi = 0;              // current item index
+let phase = 'idle';      // current keypress-waiting phase
+let tFixStart = 0, tCtxStart = 0, tTargetStart = 0;
+let cur = null;          // current item
+let ctxRT = 0;
+let inPractice = false;
+
+/* ================= Utilities ================= */
+function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function sleep(ms){ return new Promise(r => setTimeout(r, ms)); }
+function setHTML(html){ app.innerHTML = html; window.scrollTo(0,0); }
+
+/* Single keyboard listener; phases dispatch here */
+document.addEventListener('keydown', (e) => {
+  if (['Space','KeyP','KeyN'].includes(e.code)) e.preventDefault();
+  if (phase === 'waitSpace' && e.code === 'Space') onSpace();
+  else if (phase === 'waitPN' && (e.code === 'KeyP' || e.code === 'KeyN')) onPN(e.code === 'KeyP' ? 'P' : 'N');
+  else if (phase === 'waitAny' && e.code === 'Space') { phase='idle'; nextTrial(); }
+});
+
+/* ================= Screen: welcome / participant ID ================= */
+function showIntro(){
+  setHTML(`
+    <div class="title">Welcome!</div>
+    <div class="instr box">
+      <p>This experiment investigates how learners of English understand and react to <b>criticism</b> and <b>praise</b> in English.</p>
+      <p>During the experiment, the screen will present, one at a time, <b>a short scenario</b> and <b>a comment</b>. Please read them carefully and decide whether <b>the speaker intended to express something negative or positive</b>.</p>
+      <p><b>Procedure:</b></p>
+      <p>① A scenario appears first. Read it for understanding, and <b>press <b class="key">SPACE</b> when you finish reading</b>;</p>
+      <p>② A comment made by the speaker then appears. Decide what the speaker meant to express:
+         <b>positive</b> → press <b class="key">P</b>; <b>negative</b> → press <b class="key">N</b>.</p>
+      <p>Please note:</p>
+      <p>· There are <b>no right or wrong answers</b>, and nothing is scored. Respond <b>as soon as you have understood</b> the comment — try not to pause for too long.</p>
+    </div>
+    <div class="center">
+      <input type="text" id="pidInput" placeholder="Prolific ID">
+      <button onclick="startTask()">Start</button>
+      <p class="small" style="margin-top:14px;">Experimenter note:
+Let the participant read this page and ask any questions before entering the ID. The session takes about 10–15 minutes.</p>
+    </div>
+  `);
+  document.getElementById('pidInput').focus();
+  document.getElementById('pidInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') startTask();
+  });
+}
+
+function startTask(){
+  const v = document.getElementById('pidInput').value.trim();
+  if (!v) { alert('Please enter your Prolific ID first'); return; }
+  pid = v;
+  results = [];
+  // 2 practice items first, then the 20 main items
+  const mainItems = CONFIG.randomOrder ? shuffle([...ITEMS]) : [...ITEMS];
+  queue = [...PRACTICE.map(it => ({...it, practice:true})), ...mainItems.map(it => ({...it, practice:false}))];
+  qi = 0;
+  inPractice = true;
+  showPracticeIntro();
+}
+
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+
+function showPracticeIntro(){
+  setHTML(`
+    <div class="title">Practice</div>
+    <div class="instr">There are <b>2 practice items</b> to help you get familiar with the response keys. Feedback will be shown after each practice item, but not during the main task.</div>
+    <p class="hint">Press <b class="key">SPACE</b> to begin</p>
+  `);
+  phase = 'waitAny';
+}
+
+/* ================= Trial flow ================= */
+async function nextTrial(){
+  if (qi >= queue.length) { finish(); return; }
+  cur = queue[qi];
+  // transition screen (practice → main)
+  if (!cur.practice && inPractice) {
+    inPractice = false;
+    setHTML(`
+      <div class="title">Main Task</div>
+      <div class="instr">The practice is over. You will now complete the main task (${ITEMS.length} items). <b>No feedback</b> will be shown from now on.</div>
+      <p class="hint">Press <b class="key">SPACE</b> to begin</p>
+    `);
+    phase = 'waitAny';
+    return;
+  }
+  qi += 1;
+  // fixation
+  phase = 'idle';
+  setHTML(`<div class="fixation">+</div>`);
+  await sleep(CONFIG.fixationMs);
+  // scenario
+  setHTML(`
+    <p class="small">Item ${qi}/${queue.length} · ${inPractice ? 'Practice' : 'Main'}</p>
+    <div class="box">
+      <p class="small" style="margin-bottom:8px;">Scenario</p>
+      <p class="context-en">${esc(cur.context)}</p>
+    </div>
+    <p class="hint">Press <b class="key">SPACE</b> when you have finished reading the scenario</p>
+  `);
+  tCtxStart = performance.now();
+  phase = 'waitSpace';
+}
+
+function onSpace(){
+  ctxRT = performance.now() - tCtxStart;
+  phase = 'idle';
+  // target utterance (scenario stays visible above in light grey)
+  setHTML(`
+    <p class="small">Item ${qi}/${queue.length} · ${inPractice ? 'Practice' : 'Main'}</p>
+    <p class="ctx-echo">${esc(cur.context)}</p>
+    <div class="box center">
+      <p class="small" style="margin-bottom:6px;">The speaker says:</p>
+      <p class="target-en">${esc(cur.target)}</p>
+    </div>
+    <div class="center instr" style="margin-top:8px;">
+      What the speaker <b>meant to express</b> was: <b>positive</b> → press <b class="key">P</b> &nbsp;·&nbsp; <b>negative</b> → press <b class="key">N</b>
+    </div>
+  `);
+  tTargetStart = performance.now();
+  phase = 'waitPN';
+  // timeout guard (generous in the pilot; only prevents infinite waiting)
+  clearTimeout(window._toTimer);
+  window._toTimer = setTimeout(() => { if (phase === 'waitPN') record({response:'', timeout:true}); }, CONFIG.maxTrialMs);
+}
+
+function onPN(resp){
+  if (phase !== 'waitPN') return;
+  record({response: resp, timeout: false});
+}
+
+function record({response, timeout}){
+  clearTimeout(window._toTimer);
+  phase = 'idle';
+  const targetRT = performance.now() - tTargetStart;
+  const trial = {
+    pid: pid,
+    phase: cur.practice ? 'practice' : 'main',
+    item_id: cur.id,
+    item_type: cur.type,
+    expected: cur.expected,
+    context_rt_ms: Math.round(ctxRT),
+    target_rt_ms: Math.round(targetRT),
+    total_rt_ms: Math.round(ctxRT + targetRT),
+    response: response,
+    match_expected: response === cur.expected ? 1 : (response === '' ? '' : 0),
+    timeout: timeout ? 1 : 0,
+    timestamp: new Date().toISOString()
+  };
+  results.push(trial);
+  saveLocal(trial);
+  if (cur.practice) showPracticeFeedback(trial);
+  else { setHTML(`<div class="fixation">&nbsp;</div>`); sleep(CONFIG.itiMs).then(nextTrial); }
+}
+
+function showPracticeFeedback(trial){
+  const ok = trial.response === cur.expected;
+  setHTML(`
+    <div class="title">Feedback</div>
+    <div class="feedback box">
+      <p>${ok ? '<span class="ok">✔ Correct</span>' : '<span class="err">✘ Incorrect</span>'} &nbsp; You pressed <b class="key">${esc(trial.response||'—')}</b>; the correct key is <b class="key">${cur.expected}</b>.</p>
+      <p>${cur.explain}</p>
+    </div>
+    <p class="hint">Press <b class="key">SPACE</b> to continue</p>
+  `);
+  phase = 'waitAny';
+}
+
+/* ================= End: download this session for manual submission ================= */
+function finish(){
+  const filename = 'pilotEN_' + pid + '_' + dateTag() + '.csv';
+  setHTML(`
+    <div class="title">Thank you for participating!</div>
+    <div class="instr box">
+      <p>You have completed the experiment. <strong>Please email your results to the researcher.</strong> This page does not send them automatically.</p>
+      <p>1. Check your Downloads folder for this CSV file:</p>
+      <p id="resultFilename" style="overflow-wrap:anywhere; font-weight:600"></p>
+      <p>2. Attach the file to an email and send it to the address provided by the researcher.</p>
+    </div>
+    <div class="center">
+      <p class="hint">If the download did not start, click below before closing this page.</p>
+      <button id="retryDownload">Download Results Again</button>
+    </div>
+  `);
+  document.getElementById('resultFilename').textContent = filename;
+  const downloadResults = () => downloadCSV(results, filename);
+  document.getElementById('retryDownload').addEventListener('click', downloadResults);
+  downloadResults();
+}
+function dateTag(){ const d=new Date(); const p=n=>String(n).padStart(2,'0'); return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`; }
+
+function saveLocal(trial){
+  try {
+    const all = loadAll(); all.push(trial);
+    localStorage.setItem(CONFIG.storageKey, JSON.stringify(all));
+  } catch(e) {}
+}
+function loadAll(){
+  try { return JSON.parse(localStorage.getItem(CONFIG.storageKey) || '[]'); } catch(e){ return []; }
+}
+
+function downloadCSV(data, filename){
+  const cols = ['pid','phase','item_id','item_type','expected','context_rt_ms','target_rt_ms','total_rt_ms','response','match_expected','timeout','timestamp'];
+  const lines = [cols.join(',')];
+  data.forEach(r => lines.push(cols.map(c => {
+    const v = r[c] === undefined || r[c] === null ? '' : String(r[c]);
+    return /[",\n]/.test(v) ? '"' + v.replace(/"/g,'""') + '"' : v;
+  }).join(',')));
+  const blob = new Blob(['\ufeff' + lines.join('\n')], {type: 'text/csv;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+/* Start */
+showIntro();
+</script>
+</body>
+</html>
