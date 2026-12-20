@@ -305,12 +305,11 @@ function showPracticeFeedback(trial){
 function finish(){
   const filename = 'pilotEN_' + pid + '_' + dateTag() + '.csv';
   setHTML(`
-    <div class="title">Thank you for participating!</div>
+    <div class="title">You’ve completed Part 1!</div>
     <div class="instr box">
-      <p>You have completed the experiment. <strong>Please email your results to the researcher.</strong> This page does not send them automatically.</p>
-      <p>1. Check your Downloads folder for this CSV file:</p>
+      <p>Please download the CSV file and <strong>upload it to Prolific</strong>. Then <strong>complete Part 2 of the experiment</strong>.</p>
+      <p>Look for this file in your Downloads folder:</p>
       <p id="resultFilename" style="overflow-wrap:anywhere; font-weight:600"></p>
-      <p>2. Attach the file to an email and send it to the address provided by the researcher.</p>
     </div>
     <div class="center">
       <p class="hint">If the download did not start, click below before closing this page.</p>
